@@ -1,0 +1,69 @@
+.pocket-panel {
+  --console-accent: var(--ui-theme, #ffd785);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+
+.pocket-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.pocket-body p, .pocket-error { margin: 0; }
+.pocket-error { color: #ff9a91; font-size: 12px; }
+
+.pocket-list {
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+}
+
+.pocket-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--ui-border, #665573);
+}
+
+.pocket-row:hover { background: var(--ui-hover, #3a3042); }
+.pocket-row input { margin: 0 0 0 3px; accent-color: var(--console-accent); }
+.pocket-row button { min-height: 29px; }
+
+.pocket-name {
+  overflow: hidden;
+  padding-block: 5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pocket-name, .pocket-group-drag { cursor: grab; }
+.pocket-name:active, .pocket-group-drag:active { cursor: grabbing; }
+.pocket-row[data-missing] .pocket-name {
+  cursor: default;
+  opacity: .6;
+  text-decoration: line-through;
+}
+
+.pocket-footer {
+  flex: none;
+  display: flex;
+  padding-top: 5px;
+}
+
+.pocket-group-drag {
+  max-width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--ui-border, #665573);
+  border-radius: 4px;
+  color: var(--console-accent);
+  font-size: 12px;
+}
+
+.pocket-group-drag:hover { background: var(--ui-hover, #3a3042); }
+.pocket-panel[aria-busy="true"] :is(.pocket-name, .pocket-group-drag) { cursor: default; }

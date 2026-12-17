@@ -1,0 +1,116 @@
+.downloads-panel {
+  --console-accent: var(--ui-theme, #ffd785);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.downloads-body {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--console-accent) transparent;
+}
+
+.downloads-status { margin: 0 0 8px; }
+
+.downloads-groups {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+}
+
+.downloads-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.downloads-group {
+  border: 1px solid var(--ui-border, #ffd7854d);
+  border-radius: 5px;
+  background: rgb(20 15 26 / 40%);
+}
+
+.downloads-group label {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  padding: 6px 9px;
+  cursor: pointer;
+}
+
+.downloads-group label:hover { background: var(--ui-hover, #3a3042); }
+
+.downloads-group input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--console-accent);
+  cursor: inherit;
+}
+
+.downloads-group-title {
+  flex-wrap: wrap;
+  color: var(--console-accent);
+}
+
+.downloads-target {
+  margin-left: auto;
+  color: #e1cfb8;
+  font-size: 12px;
+}
+
+.downloads-group .downloads-file {
+  padding-left: 19px;
+  border-top: 1px solid var(--ui-border, #ffd78526);
+}
+
+.downloads-file > span { min-width: 0; }
+.downloads-filename { display: block; overflow-wrap: anywhere; }
+.downloads-file small { color: #e1cfb8; font-size: 12px; }
+
+.downloads-result {
+  flex: none;
+  max-height: 26%;
+  overflow: auto;
+  padding: 6px 0;
+  font-size: 12px;
+}
+
+.downloads-result summary { cursor: pointer; }
+.downloads-result details::details-content {
+  overflow: clip;
+  interpolate-size: allow-keywords;
+  block-size: 0;
+  opacity: 0;
+  transition: block-size 240ms var(--ui-ease-out), opacity 175ms ease,
+    content-visibility 240ms allow-discrete;
+}
+.downloads-result details[open]::details-content { block-size: auto; opacity: 1; }
+.downloads-result ul { margin: 4px 0; padding-left: 22px; overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: reduce) {
+  .downloads-result details::details-content { transition: none; }
+}
+
+.downloads-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 10px;
+  min-height: 46px;
+}
+
+.downloads-footer button:disabled {
+  opacity: .48;
+  cursor: default;
+  text-decoration: none;
+}

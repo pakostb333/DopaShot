@@ -12,14 +12,65 @@
   "app": {
     "windows": [
       {
-        "title": "nico",
-        "width": 800,
-        "height": 600
+        "label": "main",
+        "title": "Nico",
+        "width": 140,
+        "height": 168,
+        "x": 200,
+        "y": 200,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false
+      },
+      {
+        "label": "menu",
+        "title": "Nico — Меню",
+        "width": 132,
+        "height": 184,
+        "visible": false,
+        "focus": false,
+        "closable": false,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false
+      },
+      {
+        "label": "tools",
+        "title": "Nico — Панели",
+        "width": 348,
+        "height": 528,
+        "visible": false,
+        "focus": false,
+        "closable": false,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false
+      },
+      {
+        "label": "chat",
+        "title": "Nico — Консоль",
+        "width": 430,
+        "height": 430,
+        "visible": false,
+        "focus": false,
+        "closable": false,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false
       }
-    ],
-    "security": {
-      "csp": null
-    }
+    ]
   },
   "bundle": {
     "active": true,

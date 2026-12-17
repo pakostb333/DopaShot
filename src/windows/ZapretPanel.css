@@ -1,0 +1,67 @@
+.zapret-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.zapret-help { position: relative; }
+
+.zapret-tooltip {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: -40px;
+  width: min(295px, calc(100vw - 56px));
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid var(--ui-border, #665573);
+  border-radius: 5px;
+  background: var(--console-background);
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.zapret-help:is(:hover, :focus-within) .zapret-tooltip { opacity: 1; }
+
+.zapret-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 39px;
+}
+
+.zapret-row > * { min-width: 0; }
+.zapret-row button { flex: none; }
+
+.zapret-path {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zapret-forget {
+  display: inline-grid;
+  min-width: 24px;
+  place-items: center;
+}
+
+.zapret-footer {
+  margin-top: 5px;
+  border-top: 1px solid var(--ui-border, #665573);
+}
+
+.zapret-footer [data-running] { color: var(--console-accent); }
+
+.zapret-panel :is(button, select):disabled {
+  opacity: .5;
+  cursor: default;
+  text-decoration: none;
+}
+
+.zapret-problem {
+  margin: 0 0 10px;
+  font-size: 12px;
+}

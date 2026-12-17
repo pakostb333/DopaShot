@@ -1,0 +1,77 @@
+.walk-album {
+  --console-accent: var(--ui-theme, #ffd785);
+  max-width: 326px;
+  max-height: 260px;
+  margin: auto;
+  padding-bottom: 12px;
+  scrollbar-width: thin;
+}
+
+.walk-finds { margin: 0; padding: 0; list-style: none; }
+
+.walk-finds li {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--ui-border, #665573);
+}
+
+.walk-find-icon, .walk-finds q { color: var(--console-accent); }
+.walk-finds q { display: block; overflow-wrap: anywhere; }
+.walk-album-empty { margin: 0; }
+
+.walk-finds .walk-box { display: block; padding-block: 0; }
+.walk-box button {
+  position: relative;
+  width: 100%;
+  text-align: left;
+}
+.walk-box-label {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.walk-box-label span:first-child { color: var(--console-accent); }
+.walk-box-unfound { opacity: .58; }
+.walk-box-label:is([data-reaction="1"], [data-reaction="2"]) { animation: walk-box-rattle 280ms ease-out; }
+.walk-box-label[data-reaction="2"] { --rattle: 4px; }
+.walk-box-label[data-reaction="3"] { animation: walk-box-jump 400ms ease-out; }
+.walk-box-label[data-open] span:first-child { animation: walk-box-jump 400ms ease-out; }
+
+.walk-box-lock {
+  position: absolute;
+  left: 6px;
+  top: 10px;
+  width: 11px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--console-accent);
+  pointer-events: none;
+  animation: walk-box-lock 700ms ease-out both;
+}
+.walk-box-lock::before {
+  content: "";
+  position: absolute;
+  inset: -6px 2px 6px;
+  border: 1px solid var(--console-accent);
+  border-radius: 5px 5px 0 0;
+}
+@keyframes walk-box-rattle {
+  25%, 75% { translate: var(--rattle, 2px) 0; }
+  50% { translate: calc(-1 * var(--rattle, 2px)) 0; }
+}
+@keyframes walk-box-jump {
+  37% { translate: 0 -7px; }
+}
+@keyframes walk-box-lock {
+  from { opacity: 0; }
+  20%, 55% { opacity: 1; }
+  to { opacity: 0; translate: 5px -25px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .walk-box-label[data-reaction], .walk-box-label[data-open] span:first-child { animation: none; }
+  .walk-box-lock { animation-name: fade; }
+}

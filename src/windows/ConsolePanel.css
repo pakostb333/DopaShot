@@ -1,0 +1,77 @@
+.console-panel {
+  --console-background: #1b1722;
+  --console-accent: #ffd785;
+  position: absolute;
+  z-index: 3;
+  inset: 9px;
+  box-sizing: border-box;
+  overflow: auto;
+  padding-inline: 18px;
+  border-radius: 12px;
+  background: var(--console-background);
+  color: #fff0d4;
+  color-scheme: dark;
+  font: 400 14px/1.4 Consolas, "Courier New", monospace;
+}
+
+.console-panel > .camera-animation {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.console-panel > :not(.camera-animation) {
+  text-shadow:
+    0 0 3px var(--console-background),
+    1px 1px var(--console-background),
+    -1px -1px var(--console-background);
+}
+
+.console-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 56px;
+}
+
+.console-header h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--console-accent);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.console-panel :is(button, select, input) {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-shadow: inherit;
+}
+
+.console-panel :is(button, select) { cursor: pointer; }
+.console-panel :is(button, select):hover { text-decoration: underline; }
+
+.console-panel :is(button, select, input):focus-visible {
+  outline: 1px dashed var(--console-accent);
+  outline-offset: 3px;
+}
+
+.console-panel button {
+  min-height: 32px;
+  padding: 0;
+  color: var(--console-accent);
+}
+
+.console-header button { min-width: 32px; text-align: right; }
+
+@media (max-width: 310px) {
+  .console-panel { padding-inline: 12px; }
+}

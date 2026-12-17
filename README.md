@@ -1,7 +1,5 @@
-# Tauri + React + Typescript
+# DopaShot
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+**DopaShot** — компактное приложение для Windows, которое держит повседневные инструменты под рукой прямо на рабочем столе.
 
-## Recommended IDE Setup
-
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+При создании DopaShot автор вдохновлялся проектом **Niko Desktop**.
