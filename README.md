@@ -1,5 +1,5 @@
 # DopaShot>_
-<<p align="center">
+<p align="center">
   <img src="./pixel-art-72x72.png" width="144" alt="DopaShot" />
 </p> 
 
