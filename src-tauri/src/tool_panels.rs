@@ -6,6 +6,8 @@ use std::{
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, PhysicalSize, State};
 
+use crate::pet_menu::{Bounds, side_position};
+
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PanelKind {
@@ -18,6 +20,7 @@ pub enum PanelKind {
     Album,
     Camera,
     Startup,
+    Developer,
 }
 
 #[derive(Clone, Serialize)]
@@ -110,6 +113,7 @@ fn open(
         PanelKind::Album => (344.0, 278.0),
         PanelKind::Camera => (520.0, 312.0),
         PanelKind::Startup => (760.0, 420.0),
+        PanelKind::Developer => (266.0, 426.0),
     };
     let mut width = (width * scale).round() as u32;
     let mut height = (height * scale).round() as u32;
@@ -123,6 +127,29 @@ fn open(
                 area.position.x + (area.size.width - width) as i32 / 2,
                 area.position.y + (area.size.height - height) as i32 / 2,
             )
+        } else if matches!(kind, PanelKind::Developer) {
+            let left = f64::from(area.position.x);
+            let top = f64::from(area.position.y);
+            let pet_left = f64::from(origin.x);
+            let pet_top = f64::from(origin.y);
+            let (x, y) = side_position(
+                Bounds {
+                    left: pet_left,
+                    top: pet_top,
+                    right: pet_left + f64::from(size.width),
+                    bottom: pet_top + f64::from(size.height),
+                },
+                Bounds {
+                    left,
+                    top,
+                    right: left + f64::from(area.size.width),
+                    bottom: top + f64::from(area.size.height),
+                },
+                f64::from(width),
+                f64::from(height),
+                8.0 * scale,
+            );
+            (x.round() as i32, y.round() as i32)
         } else {
             (
                 origin.x + (size.width as i32 - width as i32) / 2,

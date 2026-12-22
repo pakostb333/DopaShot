@@ -1,0 +1,58 @@
+.live-portrait {
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  image-rendering: auto;
+}
+
+/* The hat fall ends in the seated pose. Keep its feet planted through the rebound. */
+@media (prefers-reduced-motion: no-preference) {
+  .dizzy-orbit + .sprite-body { animation: hat-landing 390ms ease-in-out; }
+}
+@keyframes hat-landing {
+  0%, 100% { transform: none; }
+  20% { transform: scale(1.035, .934); }
+  50% { transform: scale(.987, 1.024); }
+  76% { transform: scale(1.005, .991); }
+}
+
+.dizzy-orbit {
+  position: absolute;
+  pointer-events: none;
+  width: 84%;
+  height: min(15%, 32px);
+  bottom: 99%;
+  left: 8%;
+  filter: drop-shadow(0 1px 2px #f69a29aa);
+  animation: dizzy-appear 3.6s ease both;
+}
+.dizzy-orbit svg {
+  position: absolute;
+  width: 13%;
+  fill: #ffec70;
+  stroke: #b86121;
+  stroke-linejoin: round;
+  stroke-width: 1.2;
+  translate: -50% -50%;
+  animation: dizzy-circle 1.6s linear infinite;
+}
+@keyframes dizzy-circle {
+  0% { left: 94%; top: 50%; transform: scale(1) rotate(0deg); }
+  12.5% { left: 81%; top: 74%; }
+  25% { left: 50%; top: 84%; transform: scale(1.16) rotate(45deg); }
+  37.5% { left: 19%; top: 74%; }
+  50% { left: 6%; top: 50%; }
+  62.5% { left: 19%; top: 26%; }
+  75% { left: 50%; top: 16%; transform: scale(.74) rotate(135deg); }
+  87.5% { left: 81%; top: 26%; }
+  100% { left: 94%; top: 50%; transform: scale(1) rotate(180deg); }
+}
+@keyframes dizzy-appear {
+  0%, 100% { opacity: 0; }
+  6%, 90% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dizzy-orbit { animation: none; }
+  .dizzy-orbit svg { animation-play-state: paused; }
+}

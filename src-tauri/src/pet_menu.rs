@@ -1,14 +1,35 @@
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
-const WIDTH: f64 = 132.0;
-const HEIGHT: f64 = 184.0;
-const GAP: f64 = 8.0;
+const MENU_SIDE: f64 = 432.0;
 
 #[derive(Default)]
-pub struct PetMenu(AtomicBool);
+pub struct PetMenu {
+    open: AtomicBool,
+    layout: Mutex<Option<MenuLayout>>,
+}
+
+#[derive(Clone, Copy, Serialize)]
+pub struct MenuLayout {
+    x: f64,
+    y: f64,
+    size: f64,
+    width: f64,
+    height: f64,
+}
+
+#[tauri::command]
+pub fn pet_menu_layout(window: WebviewWindow) -> Result<Option<MenuLayout>, String> {
+    if window.label() != "menu" {
+        return Err("Invalid pet menu window".into());
+    }
+    let menu = window.state::<PetMenu>();
+    let layout = menu.layout.lock().map_err(|e| e.to_string())?;
+    Ok(*layout)
+}
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -19,20 +40,28 @@ pub enum MenuAction {
     Zapret,
     Settings,
     Confirming,
+    Developer,
     Pixel,
     Illustrated,
     Sh4wz1,
+    LowPoly,
 }
 
 #[derive(Clone, Copy, Deserialize)]
 pub struct Bounds {
-    left: f64,
-    top: f64,
-    right: f64,
-    bottom: f64,
+    pub(crate) left: f64,
+    pub(crate) top: f64,
+    pub(crate) right: f64,
+    pub(crate) bottom: f64,
 }
 
-fn side_position(pet: Bounds, area: Bounds, width: f64, height: f64, gap: f64) -> (f64, f64) {
+pub(crate) fn side_position(
+    pet: Bounds,
+    area: Bounds,
+    width: f64,
+    height: f64,
+    gap: f64,
+) -> (f64, f64) {
     let left_space = pet.left - area.left;
     let right_space = area.right - pet.right;
     let above = pet.top - area.top;
@@ -97,29 +126,32 @@ fn open(main: &WebviewWindow, anchor: Bounds) -> tauri::Result<()> {
     let area = monitor.work_area();
     let left = f64::from(area.position.x);
     let top = f64::from(area.position.y);
-    let width = (WIDTH * monitor.scale_factor())
-        .round()
-        .min(f64::from(area.size.width));
-    let height = (HEIGHT * monitor.scale_factor())
-        .round()
-        .min(f64::from(area.size.height));
-    let (x, y) = side_position(
-        pet,
-        Bounds {
-            left,
-            top,
-            right: left + f64::from(area.size.width),
-            bottom: top + f64::from(area.size.height),
-        },
-        width,
-        height,
-        GAP * monitor.scale_factor(),
-    );
-
-    menu.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32))?;
+    let dpi = monitor.scale_factor();
+    let side = (MENU_SIDE * dpi).round();
+    let width = side.min(f64::from(area.size.width));
+    let height = side.min(f64::from(area.size.height));
+    let cx = (pet.left + pet.right) / 2.0;
+    let cy = (pet.top + pet.bottom) / 2.0;
+    let x = (cx - width / 2.0)
+        .clamp(left, left + f64::from(area.size.width) - width)
+        .round();
+    let y = (cy - height / 2.0)
+        .clamp(top, top + f64::from(area.size.height) - height)
+        .round();
+    let layout = MenuLayout {
+        x: (cx - x) / dpi,
+        y: (cy - y) / dpi,
+        size: (pet.bottom - pet.top) / dpi,
+        width: width / dpi,
+        height: height / dpi,
+    };
+    menu.set_position(PhysicalPosition::new(x as i32, y as i32))?;
     menu.set_size(PhysicalSize::new(width as u32, height as u32))?;
+    let state = app.state::<PetMenu>();
+    *state.layout.lock().unwrap_or_else(|e| e.into_inner()) = Some(layout);
+    menu.emit_to("menu", "nico-pet-menu-layout", layout)?;
     menu.show()?;
-    app.state::<PetMenu>().0.store(true, Ordering::SeqCst);
+    app.state::<PetMenu>().open.store(true, Ordering::SeqCst);
     if let Err(error) = menu.set_focus() {
         let _ = close(app);
         return Err(error);
@@ -136,9 +168,9 @@ pub fn finish_pet_menu(window: WebviewWindow, action: Option<MenuAction>) -> Res
     let finish = || -> tauri::Result<()> {
         if matches!(
             action,
-            Some(MenuAction::Pixel | MenuAction::Illustrated | MenuAction::Sh4wz1)
+            Some(MenuAction::Pixel | MenuAction::Illustrated | MenuAction::Sh4wz1 | MenuAction::LowPoly)
         ) {
-            if app.state::<PetMenu>().0.load(Ordering::SeqCst) {
+            if app.state::<PetMenu>().open.load(Ordering::SeqCst) {
                 app.emit_to("main", "nico-pet-menu-action", action)?;
             }
         } else {
@@ -159,7 +191,7 @@ pub fn finish_pet_menu(window: WebviewWindow, action: Option<MenuAction>) -> Res
 
 fn hide(app: &AppHandle) -> tauri::Result<bool> {
     // Hiding emits another focus event; only the first caller should dismiss the menu.
-    let open = &app.state::<PetMenu>().0;
+    let open = &app.state::<PetMenu>().open;
     if !open.swap(false, Ordering::SeqCst) {
         return Ok(false);
     }

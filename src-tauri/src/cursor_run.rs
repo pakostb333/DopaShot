@@ -88,3 +88,30 @@ pub fn carry_pet_cursor(
 fn distance(a: PhysicalPosition<i32>, b: PhysicalPosition<i32>) -> f64 {
     f64::from(a.x.abs_diff(b.x)).hypot(f64::from(a.y.abs_diff(b.y)))
 }
+
+/// Sample the pointer relative to the main webview. Only check the button
+/// for nearby clicks outside the sprite, where DOM events cannot reach it.
+#[tauri::command]
+pub fn pet_pointer(
+    window: WebviewWindow,
+    center: [f64; 2],
+    size: f64,
+) -> Result<(f64, f64, bool), String> {
+    if window.label() != "main" || !(1.0..=2048.0).contains(&size) {
+        return Err("Invalid pet bounds".into());
+    }
+    let origin = window.inner_position().map_err(|e| e.to_string())?;
+    let cursor = window.cursor_position().map_err(|e| e.to_string())?;
+    let x = (cursor.x - f64::from(origin.x) - center[0]) / size;
+    let y = (cursor.y - f64::from(origin.y) - center[1]) / size;
+    #[cfg(windows)]
+    let pressed = {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+        (0.5..=2.5).contains(&x.abs())
+            && y.abs() <= 1.5
+            && unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) < 0 }
+    };
+    #[cfg(not(windows))]
+    let pressed = false;
+    Ok((x, y, pressed))
+}

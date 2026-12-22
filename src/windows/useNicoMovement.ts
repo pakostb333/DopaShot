@@ -1,5 +1,5 @@
-﻿import { useCallback, useEffect, useRef, useState } from "react";
-import { availableMonitors, currentMonitor, cursorPosition, getCurrentWindow, PhysicalPosition, type Monitor } from "@tauri-apps/api/window";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { availableMonitors, currentMonitor, cursorPosition, getCurrentWindow, PhysicalPosition, PhysicalSize, type Monitor } from "@tauri-apps/api/window";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { reducesMotion } from "./panelMotion";
 import { TICKLE_HOP_MS, type TickleHop } from "./useNicoReactions";
@@ -47,6 +47,24 @@ function workAreaBounds(monitor: Monitor, width: number, height: number) {
   return { min, max };
 }
 
+// The original 140 × 168 window fits the standard sprite up to 120% (108 px).
+// Preserve the bottom center when the sprite needs more room.
+async function resizePetWindow(extra: number) {
+  const nico = getCurrentWindow();
+  const [monitor, position, size] = await Promise.all([
+    currentMonitor(), nico.outerPosition(), nico.outerSize(),
+  ]);
+  if (!monitor) return;
+  const width = Math.round((140 + extra) * monitor.scaleFactor);
+  const height = Math.round((168 + extra) * monitor.scaleFactor);
+  if (width === size.width && height === size.height) return;
+  const { min, max } = workAreaBounds(monitor, width, height);
+  const x = clamp(position.x + Math.round((size.width - width) / 2), min.x, max.x);
+  const y = clamp(position.y + size.height - height, min.y, max.y);
+  await nico.setSize(new PhysicalSize(width, height));
+  await nico.setPosition(new PhysicalPosition(x, y));
+}
+
 function bounceAxis(position: number, velocity: number, min: number, max: number) {
   if (min === max) return { position: min, velocity: 0 };
   if (position < min) {
@@ -73,7 +91,7 @@ function measureVelocity(sample: DragSample, cursor: Point, elapsed: number): Po
 }
 
 export function useNicoMovement(
-  mode: NicoMode, dragging: boolean, paused: boolean, centerRequest: number, toolsOpen: boolean, petScale: number,
+  mode: NicoMode, dragging: boolean, paused: boolean, centerRequest: number, toolsOpen: boolean, petHeight: number,
   entering: boolean, onEntrance: (phase: "walking" | "greeting") => void, chatInset: number,
   onTaskbarLanding: () => Animation | undefined,
   onWalkEnd?: (completed: boolean) => void,
@@ -81,6 +99,7 @@ export function useNicoMovement(
   tickleHop?: TickleHop | null,
   farewellSprite?: RefObject<HTMLDivElement | null>,
   onFarewellEnd?: () => void,
+  onHatLanding?: () => void,
 ) {
   const [direction, setDirection] = useState<Direction>("down");
   const [moving, setMoving] = useState(false);
@@ -98,6 +117,16 @@ export function useNicoMovement(
   const settlePosition = useCallback(() => positionWrite.current, []);
 
   useEffect(() => () => window.clearTimeout(surpriseTimer.current), []);
+
+  const extra = Math.max(0, Math.ceil(petHeight) - 108);
+  // Cursor runs and farewells use coordinates measured before the sprite changes.
+  const keepWindowBounds = !!cursorRun || !!onFarewellEnd;
+  useEffect(() => {
+    if (!isTauri() || keepWindowBounds) return;
+    positionWrite.current = positionWrite.current
+      .then(() => resizePetWindow(extra))
+      .catch((error: unknown) => console.error("Nico resize:", error));
+  }, [extra, keepWindowBounds]);
 
   const finishDrag = useCallback((launch: boolean) => {
     const sample = dragSample.current;
@@ -226,6 +255,10 @@ export function useNicoMovement(
     }
 
     if (!isTauri()) {
+      if (onHatLanding) {
+        timer = window.setTimeout(onHatLanding, 200);
+        return () => window.clearTimeout(timer);
+      }
       if (tickleHop) {
         timer = window.setTimeout(tickleHop.onEnd, TICKLE_HOP_MS);
         return () => window.clearTimeout(timer);
@@ -276,7 +309,7 @@ export function useNicoMovement(
         .catch((error: unknown) => console.error("Nico center:", error));
       return;
     }
-    if (!entering && !dragging && (paused || (mode === "idle" && !launch && !onWalkEnd && !tickleHop))) return;
+    if (!entering && !dragging && !onHatLanding && (paused || (mode === "idle" && !launch && !onWalkEnd && !tickleHop))) return;
 
     const nico = getCurrentWindow();
     let frame = 0;
@@ -384,7 +417,7 @@ export function useNicoMovement(
 
       const { min, max, scale, height } = bounds;
       const centerX = (min.x + max.x) / 2;
-      const spriteCenterFromBottom = (6 + 44.8 * petScale) * scale;
+      const spriteCenterFromBottom = (6 + petHeight / 2) * scale;
       const y = clamp((min.y + max.y - height) / 2 + spriteCenterFromBottom, min.y, max.y);
       if (reducesMotion() || centerX === min.x) {
         await moveTo({ x: centerX, y });
@@ -578,11 +611,12 @@ export function useNicoMovement(
         vx = horizontal.velocity * Math.exp(-(landed ? TASKBAR_FRICTION : THROW_DECAY) * elapsed);
         vy = landed || hitCeiling ? 0 : vy + gravity * elapsed;
         await moveTo({ x, y });
-        if (impact && !disposed) landingAnimation = onTaskbarLanding();
+        if (impact && !disposed && !onHatLanding) landingAnimation = onTaskbarLanding();
         return !landed || Math.abs(vx) > 18 * scale;
       }, () => {
         setFlinging(false);
-        pause();
+        if (onHatLanding) onHatLanding();
+        else pause();
       });
     }
 
@@ -629,7 +663,7 @@ export function useNicoMovement(
 
         const scale = window.devicePixelRatio;
         const dx = cursor.x - (current.x + width * scale / 2);
-        const centerFromBottom = 6 + 44.8 * petScale + chatInset;
+        const centerFromBottom = 6 + petHeight / 2 + chatInset;
         const dy = cursor.y - (current.y + (height - centerFromBottom) * scale);
         const distance = Math.hypot(dx, dy);
         // Stop short so the pet doesn't cover the cursor or run away when clicked.
@@ -707,6 +741,14 @@ export function useNicoMovement(
       reportError(error);
       if (!disposed) onEntrance("greeting");
     });
+    else if (onHatLanding) void desktopBounds().then(bounds => {
+      if (disposed) return;
+      if (bounds) fallToTaskbar(bounds);
+      else onHatLanding();
+    }).catch(error => {
+      reportError(error);
+      if (!disposed) onHatLanding();
+    });
     else if (dragging) void drag().catch(reportError);
     else if (cursorRun) void runWithCursor(cursorRun).catch((error: unknown) => {
       reportError(error);
@@ -739,7 +781,7 @@ export function useNicoMovement(
       if (onWalkEnd) setAway(false);
       if (cursorRun) setCursorTeleport(null);
     };
-  }, [dragging, mode, paused, centerRequest, toolsOpen, petScale, entering, onEntrance, chatInset, onTaskbarLanding, onWalkEnd, cursorRun, tickleHop, onFarewellEnd]);
+  }, [dragging, mode, paused, centerRequest, toolsOpen, petHeight, entering, onEntrance, chatInset, onTaskbarLanding, onWalkEnd, cursorRun, tickleHop, onFarewellEnd, onHatLanding]);
 
   return {
     direction,
@@ -750,6 +792,7 @@ export function useNicoMovement(
     farewell,
     surprised: shaken || flinging,
     settlePosition,
+    dragSample,
     finishDrag,
   };
 }

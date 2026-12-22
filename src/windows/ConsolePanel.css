@@ -75,3 +75,52 @@
 @media (max-width: 310px) {
   .console-panel { padding-inline: 12px; }
 }
+
+.developer-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.developer-panel[data-preview] {
+  --dev-width: min(248px, 78vw);
+  --dev-height: min(408px, 72vh);
+  inset: auto;
+  left: clamp(0px, var(--dev-x, 9px), 100vw - var(--dev-width));
+  top: clamp(0px, var(--dev-y, 9px), 100vh - var(--dev-height));
+  width: var(--dev-width);
+  height: var(--dev-height);
+}
+
+.developer-panel .console-header {
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+
+.developer-emotions {
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 3px;
+  list-style: none;
+}
+
+.developer-emotions button {
+  width: 100%;
+  padding-inline: 8px;
+  text-align: left;
+  color: inherit;
+}
+
+.developer-emotions button[aria-pressed="true"] {
+  background: #44364b;
+  color: var(--console-accent);
+  box-shadow: inset 2px 0 var(--console-accent);
+}
+
+.developer-reset {
+  flex: none;
+  align-self: flex-start;
+  margin-bottom: 6px;
+}

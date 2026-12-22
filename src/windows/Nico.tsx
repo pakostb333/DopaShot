@@ -1,4 +1,5 @@
-﻿import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { LowPolyPortrait, type PortraitTap } from "./LowPolyPortrait";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAudioNotes } from "./useAudioNotes";
 import { localizeError, useText, type Text } from "./language";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -11,10 +12,11 @@ import { useMusicPlaying } from "./useMusicPlaying";
 import { useSystemIndicators } from "./useSystemIndicators";
 import { FORMATS, supportsPhotoMetadata, usePetDrop } from "./usePetDrop";
 import { PanelContent, type PanelKind } from "./ToolPanels";
+import { isPreviewEmotion, type PreviewEmotion } from "./DeveloperPanel";
 import { PocketIcon } from "./PocketPanel";
 import { reducesMotion, useSurfaceExit } from "./panelMotion";
 import { isSpritePackName, readSpritePack, SPRITE_PACKS, SPRITE_PACK_STORAGE_KEY, type SpritePackName } from "./nicoSprites";
-import { MenuIcon, PetMenu, type MenuAction } from "./PetMenu";
+import { MenuIcon, PetMenu, type MenuAction, type MenuLayout } from "./PetMenu";
 import { UI_COLORS, useNicoSettings } from "./nicoSettings";
 import { useNicoWalk } from "./useNicoWalk";
 import { TICKLE_HOP_MS, usePointerReaction, useSleepReaction, useSpringReaction } from "./useNicoReactions";
@@ -27,6 +29,8 @@ const PORTRAIT_MS = 320;
 const MENU_HOLD_MS = 2000;
 const STARTUP_TIMEOUT_MS = 10000;
 const ANGER_STREAK_MS = 30000;
+const ANGER_MS = 3000;
+const SQUINT_MS = 4000;
 const CURSOR_RUN_QUIET_MS = 200;
 type StartupPhase = "splash" | "staging" | "walking" | "greeting" | "portrait" | "done";
 type Panel = Exclude<PanelKind, "startup"> | "closed" | "menu" | "confirming" | "quitting";
@@ -60,7 +64,7 @@ function bounce(body: HTMLDivElement | null) {
   );
 }
 
-function EmotionBubble({ sprite }: { sprite: string | undefined }) {
+function EmotionBubble({ sprite, lowPoly }: { sprite: string | undefined; lowPoly: boolean }) {
   const [lastSprite, setLastSprite] = useState(sprite);
   // Keep the last frame visible until the exit animation finishes.
   if (sprite && sprite !== lastSprite) setLastSprite(sprite);
@@ -71,7 +75,7 @@ function EmotionBubble({ sprite }: { sprite: string | undefined }) {
       onAnimationEnd={(event) => {
         if (!sprite && event.target === event.currentTarget) setLastSprite(undefined);
       }}>
-      <img src={lastSprite} alt="" draggable={false} />
+      {lowPoly ? <LowPolyPortrait face={lastSprite} label="" /> : <img src={lastSprite} alt="" draggable={false} />}
     </div>
   );
 }
@@ -79,20 +83,30 @@ function EmotionBubble({ sprite }: { sprite: string | undefined }) {
 export default function Nico() {
   const t = useText();
   const { size, volume, color, displayName, chatEnabled, walksEnabled } = useNicoSettings();
-  const petScale = size / 100;
   const [startup, setStartup] = useState<StartupPhase>("splash");
   const [greeting, setGreeting] = useState<string | null>(null);
   const [normalMode, setMode] = useState<NicoMode>("idle");
   const [cursorRun, setCursorRun] = useState<{ from: { x: number; y: number }; onEnd: () => void } | null>(null);
   const [centerRequest, setCenterRequest] = useState(0);
+  const [impact, setImpact] = useState<"falling" | "dizzy" | null>(null);
+  const hatPress = useRef<{ x: number; y: number; time: number } | null>(null);
+  const lastHatTap = useRef(-Infinity);
+  const landOnTaskbar = useCallback(() => setImpact("dizzy"), []);
+  useEffect(() => {
+    if (impact !== "dizzy") return;
+    const timer = window.setTimeout(() => setImpact(null), 3600);
+    return () => window.clearTimeout(timer);
+  }, [impact]);
   const [dragPointer, setDragPointer] = useState<number | null>(null);
-  const [pose, setPose] = useState<"idle" | "speak" | "startled" | "yawn">("idle");
+  const [pose, setPose] = useState<"idle" | "speak" | "startled" | "yawn" | "squint">("idle");
   const [angerWarning, setAngerWarning] = useState<1 | 2 | null>(null);
   const [spritePack, setSpritePack] = useState(readSpritePack);
+  const baseHeight = 89.6 * (size / 100);
   const [holding, setHolding] = useState(false);
   const [panel, setPanel] = useState<Panel>("closed");
+  const [previewEmotion, setPreviewEmotion] = useState<PreviewEmotion | null>(null);
   const [pocketCount, setPocketCount] = useState(0);
-  const [previewMenuPosition, setPreviewMenuPosition] = useState<CSSProperties>();
+  const [previewMenu, setPreviewMenu] = useState<MenuLayout>();
   const [photoSource, setPhotoSource] = useState<string>();
   const [cameraRevealed, setCameraRevealed] = useState(false);
   const [exitHover, setExitHover] = useState<"yes" | "no" | null>(null);
@@ -105,6 +119,7 @@ export default function Nico() {
   const clickTimes = useRef<number[]>([]);
   const angerTimes = useRef<number[]>([]);
   const spriteHitbox = useRef<HTMLDivElement>(null);
+  const portraitTap = useRef<PortraitTap | null>(null);
   const spriteBody = useRef<HTMLDivElement>(null);
   const meow = useRef<HTMLAudioElement>(null);
   const secondMeow = useRef<HTMLAudioElement>(null);
@@ -142,7 +157,8 @@ export default function Nico() {
     && !converting && !fileOverWindow && conversion.kind !== "stashing";
   const indicators = useSystemIndicators();
   const { sleeping: dozing, sleepReaction, pokeSleep } = useSleepReaction(indicators.sleeping);
-  const sleeping = ready && !exitActive && dozing;
+  const testedEmotion = panel === "developer" ? previewEmotion : null;
+  const sleeping = ready && !exitActive && !testedEmotion && dozing;
   const paused = holding || panelActive || fileOverWindow || choosingDropAction || converting || sleeping;
   const expandedPanel = intro ? "startup"
     : panel === "closed" || menuOpen || panel === "confirming" || panel === "quitting" ? null : panel;
@@ -155,11 +171,15 @@ export default function Nico() {
     setCursorRun(null);
   }, []);
   const { onWalkEnd, cancelWalk, unreadFind, markAlbumRead } = useNicoWalk(
-    walksEnabled && !travelling && !paused && !dragging && !converterActive,
+    walksEnabled && !impact && !travelling && !paused && !dragging && !converterActive,
     indicators.idleForWalk, pocketAvailable,
   );
   const takingWalk = onWalkEnd !== undefined;
-  const canInteract = !travelling && !paused && !dragging && !converterActive && !takingWalk;
+  const mainPortrait = mode === "idle" && !takingWalk && !quitting && (ready || startup === "portrait");
+  const petHeight = spritePack === "lowpoly" && mainPortrait ? baseHeight * 2 : baseHeight;
+  const livePortrait = spritePack === "lowpoly" && mainPortrait;
+  const ignoringClicks = livePortrait && (!!impact || pose === "startled" || pose === "squint");
+  const canInteract = !ignoringClicks && !travelling && !paused && !dragging && !converterActive && !takingWalk;
   const { petting, sparks, hop, movePointer, resetGesture, stopHop } = usePointerReaction(
     canInteract && pose !== "startled",
   );
@@ -173,11 +193,11 @@ export default function Nico() {
       setPanel("confirming");
     });
   }, [native]);
-  const { direction, moving, surprised, finishDrag, settlePosition, away, walkSide, cursorTeleport, farewell } =
+  const { direction, moving, surprised, finishDrag, dragSample, settlePosition, away, walkSide, cursorTeleport, farewell } =
     useNicoMovement(
-      mode, dragging, paused, centerRequest, expandedPanel !== null, petScale,
+      mode, dragging, paused, centerRequest, expandedPanel !== null, petHeight,
       entering, setStartup, chatInset, bounceOnLanding, onWalkEnd, cursorRun, hop, spriteHitbox,
-      quitting ? finishFarewell : undefined,
+      quitting ? finishFarewell : undefined, impact === "falling" ? landOnTaskbar : undefined,
     );
   const { springActive, windSpring, resetSpring } = useSpringReaction(
     canInteract && !surprised && !hop && pose === "idle", spriteBody,
@@ -300,6 +320,7 @@ export default function Nico() {
   }, [cancelPress, cancelWalk, stopCursorRun, stopHop]);
 
   const selectSpritePack = useCallback((pack: SpritePackName) => {
+    setImpact(null);
     setSpritePack(pack);
     try {
       localStorage.setItem(SPRITE_PACK_STORAGE_KEY, pack);
@@ -323,33 +344,22 @@ export default function Nico() {
       setPanel("closed");
     });
     return () => { active = false; };
-  }, [menuOpen, native, settlePosition]);
+  }, [menuOpen, native, petHeight, settlePosition]);
 
   useLayoutEffect(() => {
     if (native || !menuOpen) return;
     const place = () => {
       const box = spriteHitbox.current?.getBoundingClientRect();
       if (!box) return;
-      const width = Math.min(132, window.innerWidth);
-      const height = Math.min(184, window.innerHeight);
-      const gap = 8;
-      const leftRoom = box.left;
-      const rightRoom = window.innerWidth - box.right;
-      const fitsSide = Math.max(leftRoom, rightRoom) >= width + gap;
-      const x = fitsSide
-        ? (rightRoom >= leftRoom ? box.right + gap : box.left - gap - width)
-        : (box.left + box.right - width) / 2;
-      const y = fitsSide ? (box.top + box.bottom - height) / 2 : box.top - height - gap;
-      setPreviewMenuPosition({
-        inset: "auto", width, height,
-        left: Math.max(0, Math.min(window.innerWidth - width, x)),
-        top: Math.max(0, Math.min(window.innerHeight - height, y)),
+      setPreviewMenu({
+        x: box.left + box.width / 2, y: box.top + box.height / 2, size: box.height,
+        width: window.innerWidth, height: window.innerHeight,
       });
     };
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [menuOpen, native]);
+  }, [menuOpen, native, petHeight]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -359,6 +369,7 @@ export default function Nico() {
     const panelClosed = nico.listen("nico-tool-panel-closed", () => {
       if (!active) return;
       endSplash();
+      setPreviewEmotion(null);
       setPanel((current) => current === "quitting" ? current : "closed");
     });
     panelCloseSubscription.current = panelClosed;
@@ -381,6 +392,7 @@ export default function Nico() {
       stopHop();
       angerTimes.current = [];
       setDragPointer(null);
+      setImpact(null);
       setMode("idle");
       setStartup("done");
       setGreeting(null);
@@ -390,6 +402,8 @@ export default function Nico() {
       if (active) beginFarewell();
     }), nico.listen<boolean>("nico-player-playing", ({ payload }) => {
       if (active) setPlayerPlaying(payload);
+    }), nico.listen<unknown>("nico-preview-emotion", ({ payload }) => {
+      if (active && (payload === null || isPreviewEmotion(payload))) setPreviewEmotion(payload);
     }), nico.listen<MenuAction>("nico-pet-menu-action", ({ payload }) => {
       if (!active) return;
       if (isSpritePackName(payload)) selectSpritePack(payload);
@@ -447,15 +461,15 @@ export default function Nico() {
   }, [greeting]);
 
   useEffect(() => {
-    if (travelling || takingWalk || paused || dragging || surprised || springActive || pose !== "idle") return;
+    if (spritePack === "lowpoly" || travelling || takingWalk || paused || dragging || surprised || springActive || pose !== "idle") return;
     const timer = window.setTimeout(() => {
       setPose("yawn");
       poseTimer.current = window.setTimeout(() => setPose("idle"), 1000 + Math.random() * 1000);
     }, 12000 + Math.random() * 14000);
     return () => window.clearTimeout(timer);
-  }, [travelling, takingWalk, pose, paused, dragging, surprised, springActive]);
+  }, [spritePack, travelling, takingWalk, pose, paused, dragging, surprised, springActive]);
 
-  const bounceAndMeow = () => {
+  const meowOnClick = () => {
     const sound = Math.random() < 0.5 ? meow.current : secondMeow.current;
     if (sound && volume > 0) {
       if (soundingMeow.current !== sound) soundingMeow.current?.pause();
@@ -464,7 +478,7 @@ export default function Nico() {
       sound.currentTime = 0;
       void sound.play().catch(() => {});
     }
-    bounce(spriteBody.current);
+    if (!livePortrait) bounce(spriteBody.current);
   };
 
   const queueCursorRun = (from: { x: number; y: number }) => {
@@ -476,7 +490,7 @@ export default function Nico() {
       window.clearTimeout(poseTimer.current);
       setPose("idle");
       setCursorRun({ from, onEnd: stopCursorRun });
-    }, CURSOR_RUN_QUIET_MS);
+    }, livePortrait ? ANGER_MS : CURSOR_RUN_QUIET_MS);
   };
 
   const shortClick = ({ clientX, clientY }: React.PointerEvent<HTMLDivElement>) => {
@@ -485,7 +499,7 @@ export default function Nico() {
       return;
     }
     if (riding) {
-      bounceAndMeow();
+      meowOnClick();
       return;
     }
     if (pendingCursorRun.current !== undefined) {
@@ -495,12 +509,23 @@ export default function Nico() {
     if (pose === "startled") return;
 
     const now = performance.now();
+    const eyeReaction = livePortrait && portraitTap.current?.(clientX, clientY);
+    window.clearTimeout(poseTimer.current);
+    if (eyeReaction === "squint") {
+      clickTimes.current = [];
+      setPose("squint");
+      poseTimer.current = window.setTimeout(() => setPose("idle"), SQUINT_MS);
+      return;
+    }
+
     clickTimes.current = [...clickTimes.current.filter((time) => now - time <= 1000), now];
     const startled = clickTimes.current.length >= 6;
     if (startled) clickTimes.current = [];
-    else bounceAndMeow();
+    else if (eyeReaction === "wink") {
+      setPose("idle");
+      return;
+    } else meowOnClick();
 
-    window.clearTimeout(poseTimer.current);
     if (startled) {
       angerTimes.current = [...angerTimes.current.filter((time) => now - time <= ANGER_STREAK_MS), now];
       const count = angerTimes.current.length;
@@ -513,11 +538,12 @@ export default function Nico() {
       }
     }
     setPose(startled ? "startled" : "speak");
-    poseTimer.current = window.setTimeout(() => setPose("idle"), startled ? 3000 : 600);
+    poseTimer.current = window.setTimeout(() => setPose("idle"), startled ? ANGER_MS : 600);
   };
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (dragging || panelActive || press.current) return;
+    if (ignoringClicks || dragging || panelActive || press.current) return;
+    if (event.button !== 2) lastHatTap.current = -Infinity;
     if (springActive) resetSpring();
     const { button, currentTarget, pointerId } = event;
     if (button === 0) {
@@ -546,6 +572,9 @@ export default function Nico() {
         setMode((current) => NEXT_MODE[current]);
       } else {
         currentTarget.setPointerCapture(pointerId);
+        hatPress.current = livePortrait && !paused && !converterActive && !hop
+          && portraitTap.current?.(event.clientX, event.clientY, true) === "hat"
+          ? { x: event.screenX, y: event.screenY, time: performance.now() } : null;
         setDragPointer(pointerId);
       }
     }
@@ -553,7 +582,15 @@ export default function Nico() {
 
   const releaseDrag = (event: React.PointerEvent<HTMLDivElement>, launch: boolean) => {
     if (event.pointerId !== dragPointer) return;
-    finishDrag(launch);
+    const start = hatPress.current;
+    hatPress.current = null;
+    const now = performance.now();
+    const tap = launch && start && now - start.time < 300
+      && Math.hypot(event.screenX - start.x, event.screenY - start.y) <= 5;
+    const doubleTap = tap && now - lastHatTap.current <= 450;
+    lastHatTap.current = tap && !doubleTap ? now : -Infinity;
+    finishDrag(launch && !tap);
+    if (doubleTap) setImpact("falling");
     setDragPointer(null);
   };
 
@@ -566,13 +603,19 @@ export default function Nico() {
     if (native && menuOpen) void invoke("finish_pet_menu", { action: null }).catch(console.error);
     endSplash();
     setExitHover(null);
+    setPreviewEmotion(null);
     setPanel("closed");
   };
 
   const exitSprite = exitHover === "yes" ? portraits.exitYes : exitHover === "no" ? portraits.exitNo : portraits.idle;
-  const emotion = surprised ? portraits.surprised : pose === "idle" ? undefined : portraits[pose];
-  const pettingPose = !exitActive && !emotion ? petting : null;
-  const sprite = exitActive ? exitSprite : emotion ?? (pettingPose ? portraits.petting : portraits.idle);
+  const emotion = surprised ? portraits.surprised
+    : pose === "idle" || pose === "squint" || (spritePack === "lowpoly" && pose === "yawn") ? undefined : portraits[pose];
+  const pettingPose = testedEmotion ? (testedEmotion === "petting" ? "right" : null)
+    : !exitActive && !emotion ? petting : null;
+  const sprite = testedEmotion ? portraits[testedEmotion]
+    : exitActive ? exitSprite : emotion ?? (pettingPose ? portraits.petting : portraits.idle);
+  const bubble = quitting ? portraits.quitting : cursorRun ? portraits.startled : emotion;
+  const showBubble = quitting || (travelling && !riding && !sleeping && !panelActive && !converterActive && !cursorTeleport);
   // Keep the privacy contour legible; heat still has motion, and music still has notes.
   const glow = indicators.onAir ? "on-air" : !travelling && fileOverSprite ? "drop"
     : indicators.hot ? "heat" : musicPlaying ? "music" : undefined;
@@ -590,7 +633,8 @@ export default function Nico() {
     <main
       className="stage"
       style={{
-        "--pet-scale": petScale, "--ui-accent": UI_COLORS[color].swatch,
+        "--pet-height": `${petHeight}px`, "--base-pet-height": `${baseHeight}px`,
+        "--ui-accent": UI_COLORS[color].swatch,
         "--chat-inset": `${chatInset}px`,
         "--preview-entrance-time": `${PREVIEW_ENTRANCE_MS}ms`, "--portrait-time": `${PORTRAIT_MS}ms`,
         "--cursor-run-time": `${CURSOR_RUN_MS}ms`,
@@ -613,7 +657,7 @@ export default function Nico() {
       data-cursor-run={!!cursorRun || undefined}
       data-preview-cursor-run={!native && !!cursorRun && cursorTeleport !== "in" || undefined}
       data-cursor-teleport={cursorTeleport ?? undefined}
-      data-preview-panel={!native && expandedPanel !== null || undefined}
+      data-preview-panel={!native && expandedPanel !== null && expandedPanel !== "developer" || undefined}
       data-farewell={quitting ? farewell ?? "teleporting" : undefined}
       onContextMenu={(event) => event.preventDefault()}
       onKeyDown={(event) => {
@@ -645,8 +689,9 @@ export default function Nico() {
       <audio ref={secondMeow} src="/oneshot-meow-1.mp3" preload="auto" />
       {!native && (
         <PanelContent request={expandedPanel && {
-          kind: expandedPanel, petX: window.innerWidth / 2, petY: window.innerHeight - 51, source: photoSource,
-        }} playing={playerPlaying} onPlayingChange={setPlayerPlaying} onDismiss={closePanel} />
+          kind: expandedPanel, petX: window.innerWidth / 2, petY: window.innerHeight - 6 - petHeight / 2, source: photoSource,
+        }} playing={playerPlaying} onPlayingChange={setPlayerPlaying}
+          onPreviewEmotion={setPreviewEmotion} onDismiss={closePanel} />
       )}
       {sleeping && (
         <div className="sleep-trail" aria-hidden="true" key={sleepReaction === 1 ? "dropped" : "sleep"}>
@@ -657,7 +702,7 @@ export default function Nico() {
       {!quitting && notes.map(({ id, text, x }) => (
         <span key={id} className="note" style={{ left: `${x}%`, visibility: takingWalk || hideAudioParticles || (travelling && !musicPlaying) ? "hidden" : undefined }}
           onAnimationEnd={() => removeNote(id)} aria-hidden="true">
-          {spritePack === "pixel" && text}
+          {(spritePack === "pixel" || spritePack === "lowpoly") && text}
           {spritePack === "illustrated" && "♥"}
         </span>
       ))}
@@ -690,9 +735,9 @@ export default function Nico() {
           )}
         </div>
       )}
-      {!native && menuOpen && (
-        <div ref={menuSurface} className="pet-menu-anchor" style={previewMenuPosition}>
-          <PetMenu spritePack={spritePack} onSelectSprite={selectSpritePack}
+      {!native && menuOpen && previewMenu && (
+        <div ref={menuSurface} className="pet-menu-anchor">
+          <PetMenu layout={previewMenu} spritePack={spritePack} onSelectSprite={selectSpritePack}
             onSelectPanel={(next) => void leavePanel(menuSurface.current, () => setPanel(next))} />
         </div>
       )}
@@ -759,13 +804,15 @@ export default function Nico() {
               if (cancelPress(event.pointerId)) stopCursorRun();
             }
           }
+          const start = hatPress.current;
+          if (start && Math.hypot(event.screenX - start.x, event.screenY - start.y) > 5) hatPress.current = null;
           if (!(event.buttons & 2)) releaseDrag(event, true);
         }}
         onPointerLeave={resetGesture}
         onAuxClick={(event) => event.preventDefault()}
       >
-        {(quitting || (travelling && !riding && !sleeping && !panelActive && !converterActive && !cursorTeleport)) && (
-          <EmotionBubble sprite={quitting ? portraits.quitting : cursorRun ? portraits.startled : emotion} />
+        {showBubble && (
+          <EmotionBubble sprite={bubble} lowPoly={spritePack === "lowpoly"} />
         )}
         {pose === "startled" && angerWarning && !sleeping && !panelActive && !converterActive && (
           <span className="anger-warning" data-level={angerWarning} aria-hidden="true">
@@ -784,15 +831,30 @@ export default function Nico() {
             {Array.from({ length: 8 }, (_, index) => <i key={index} />)}
           </div>
         )}
-        <div className={`charge-rim${!sleeping && !travelling && !exitActive && !surprised && pose === "startled" ? " shake" : ""}`}
+        <div className={`charge-rim${!livePortrait && !sleeping && !travelling && !exitActive && !surprised && pose === "startled" ? " shake" : ""}`}
           data-flash={indicators.chargeFlash || undefined}>
+          {impact === "dizzy" && <div className="dizzy-orbit" aria-hidden="true">
+            {[0, 1, 2, 3].map(i => <svg key={i} viewBox="0 0 24 24" style={{ animationDelay: `-${i * .4}s` }}>
+              <path d="M12 1L15 8L23 9L17 14L19 22L12 18L5 22L7 14L1 9L9 8Z" />
+            </svg>)}
+          </div>}
           <div className="sprite-body" ref={spriteBody}>
             <div className="sprite-light" data-glow={glow}
-              data-tremble={(indicators.hot && !sleeping && ready) || undefined}>
+              data-tremble={(indicators.hot && !sleeping && ready && !ignoringClicks) || undefined}>
               {quitting ? (
                 <div className="directional-sprite walk-sprite down moving" role="img"
                   aria-label={t("Нико грустно уходит", "Niko sadly walks away")}
                   style={{ backgroundImage: `url("${sprites.walk}")` }} />
+              ) : spritePack === "lowpoly"
+                && (testedEmotion || sleeping || (ready && (!travelling && !takingWalk || exitActive || cursorTeleport === "in"))) ? (
+                <LowPolyPortrait face={sleeping ? portraits.sleep : sprite} tapRef={portraitTap}
+                  dizzy={impact === "dizzy"}
+                  reaction={(pose === "startled" || pose === "squint") && !sleeping && !testedEmotion ? pose : undefined}
+                  dragging={dragging} dragSample={dragSample}
+                  petting={sleeping ? null : pettingPose} music={!testedEmotion && musicPlaying}
+                  sleepReaction={testedEmotion ? 0 : sleepReaction}
+                  resting={!ignoringClicks && !sleeping && !exitActive && !dragging && !panelActive && !travelling}
+                  label={sleeping ? t("Нико спит", "Niko sleeping") : t("Нико", "Niko")} />
               ) : sleeping ? (
                 <div className="sleep-portrait">
                   <img className="nico" src={portraits.sleep} draggable={false} alt={t("Нико спит", "Niko sleeping")} />
@@ -803,12 +865,12 @@ export default function Nico() {
                 <div className="arrival-portrait" role="img" aria-label={t("Нико", "Niko")}>
                   <div className="directional-sprite walk-sprite" aria-hidden="true"
                     style={{ backgroundImage: `url("${sprites.walk}")` }} />
-                  <img className="nico" src={portraits.idle} alt="" draggable={false} />
+                  {spritePack === "lowpoly" ? <LowPolyPortrait face={portraits.idle} label="" /> : <img className="nico" src={portraits.idle} alt="" draggable={false} />}
                 </div>
               ) : arrivalBody ? (
                 <div className={`directional-sprite walk-sprite${startup === "walking" ? " right moving" : " down"}`}
                   style={{ backgroundImage: `url("${sprites.walk}")` }} role="img" aria-label={t("Нико", "Niko")} />
-              ) : (travelling || takingWalk) && !exitActive && cursorTeleport !== "in" ? (
+              ) : (travelling || takingWalk) && !testedEmotion && !exitActive && cursorTeleport !== "in" ? (
                 <div className={`directional-sprite ${riding ? "vacuum-sprite" : "walk-sprite"} ${direction}${moving ? " moving" : ""}`}
                   style={{ backgroundImage: `url("${riding ? sprites.vacuum : sprites.walk}")` }}
                   role="img" aria-label={riding ? t("Нико на пылесосе", "Niko on a vacuum") : t("Нико", "Niko")} />

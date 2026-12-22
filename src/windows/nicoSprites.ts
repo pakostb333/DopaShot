@@ -1,4 +1,4 @@
-type Portrait = "idle" | "speak" | "startled" | "yawn" | "surprised" | "sleep" | "petting" | "exitYes" | "exitNo" | "quitting";
+export type Portrait = "idle" | "speak" | "startled" | "yawn" | "surprised" | "sleep" | "petting" | "exitYes" | "exitNo" | "quitting";
 
 type SpritePack = {
   label: string;
@@ -9,6 +9,11 @@ type SpritePack = {
 
 const ILLUSTRATED = "/sprites/illustrated";
 const CHARCOAL = "/sprites/charcoal";
+const LOW_POLY = "/sprites/lowpoly";
+export const LOW_POLY_PETTING = {
+  head: `${LOW_POLY}/petting-head.png`,
+  body: `${LOW_POLY}/petting-body.png`,
+};
 
 export const SPRITE_PACKS = {
   pixel: {
@@ -62,10 +67,27 @@ export const SPRITE_PACKS = {
     walk: `${CHARCOAL}/niko-walk.png`,
     vacuum: `${CHARCOAL}/niko-vacuum.png`,
   },
+  lowpoly: {
+    label: "Low Poly",
+    portraits: {
+      idle: `${LOW_POLY}/idle.png`,
+      speak: `${LOW_POLY}/speak.png`,
+      startled: `${LOW_POLY}/startled.png`,
+      yawn: `${LOW_POLY}/yawn.png`,
+      surprised: `${LOW_POLY}/surprised.png`,
+      sleep: `${LOW_POLY}/sleep.png`,
+      petting: `${LOW_POLY}/petting.png`,
+      exitYes: `${LOW_POLY}/worried.png`,
+      exitNo: `${LOW_POLY}/content.png`,
+      quitting: `${LOW_POLY}/quitting.png`,
+    },
+    walk: "/sprites/niko-walk.png",
+    vacuum: "/sprites/niko-vacuum.png",
+  },
 } satisfies Record<string, SpritePack>;
 
 export type SpritePackName = keyof typeof SPRITE_PACKS;
-export const SPRITE_PACK_NAMES = ["pixel", "illustrated", "sh4wz1"] as const satisfies readonly SpritePackName[];
+export const SPRITE_PACK_NAMES = ["pixel", "illustrated", "sh4wz1", "lowpoly"] as const satisfies readonly SpritePackName[];
 export const SPRITE_PACK_STORAGE_KEY = "nico.spritePack";
 
 export function isSpritePackName(value: unknown): value is SpritePackName {

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "nico",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.xest2.nico",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -29,7 +29,7 @@
         "label": "menu",
         "title": "Nico — Меню",
         "width": 132,
-        "height": 184,
+        "height": 212,
         "visible": false,
         "focus": false,
         "closable": false,

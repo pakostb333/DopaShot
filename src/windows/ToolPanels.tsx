@@ -12,22 +12,24 @@ import PocketPanel from "./PocketPanel";
 import WalkAlbum from "./WalkAlbum";
 import CameraPanel from "./CameraPanel";
 import AsciiAnimation from "./AsciiAnimation";
+import DeveloperPanel, { type PreviewEmotion } from "./DeveloperPanel";
 import { UI_COLORS, useNicoSettings } from "./nicoSettings";
 import { useSurfaceExit } from "./panelMotion";
 import type { CSSProperties } from "react";
 
-export type PanelKind = "player" | "performance" | "settings" | "downloads" | "zapret" | "pocket" | "album" | "camera" | "startup";
+export type PanelKind = "player" | "performance" | "settings" | "downloads" | "zapret" | "pocket" | "album" | "camera" | "startup" | "developer";
 type PanelRequest = { kind: PanelKind; petX: number; petY: number; source?: string };
 
 type Props = {
   request: PanelRequest | null;
   playing: boolean;
   onPlayingChange: (playing: boolean) => void;
+  onPreviewEmotion: (emotion: PreviewEmotion | null) => void;
   onDismiss: () => void | Promise<void>;
   nativeWindow?: TauriWindow;
 };
 
-export function PanelContent({ request, playing, onPlayingChange, onDismiss, nativeWindow }: Props) {
+export function PanelContent({ request, playing, onPlayingChange, onPreviewEmotion, onDismiss, nativeWindow }: Props) {
   const t = useText();
   const host = useRef<HTMLDivElement>(null);
   const { leave } = useSurfaceExit(request?.source ?? request?.kind);
@@ -77,6 +79,9 @@ export function PanelContent({ request, playing, onPlayingChange, onDismiss, nat
       {request?.kind === "zapret" && <ZapretPanel onClose={() => dismiss("close")} />}
       {request?.kind === "pocket" && <PocketPanel onClose={() => dismiss("close")} />}
       {request?.kind === "album" && <WalkAlbum onClose={() => dismiss("close")} />}
+      {request?.kind === "developer" && (
+        <DeveloperPanel native={!!nativeWindow} onPreview={onPreviewEmotion} onClose={() => dismiss("close")} />
+      )}
       {request?.kind === "camera" && request.source && (
         <CameraPanel key={request.source} source={request.source} onClose={() => dismiss("close")} />
       )}
@@ -125,6 +130,7 @@ export default function ToolPanels() {
     }}
     onContextMenu={(event) => event.preventDefault()}>
     <PanelContent request={request} playing={playing} nativeWindow={toolsWindow}
+      onPreviewEmotion={(emotion) => void emitTo("main", "nico-preview-emotion", emotion).catch(console.error)}
       onPlayingChange={(active) => {
         setPlaying(active);
         void emitTo("main", "nico-player-playing", active).catch(console.error);

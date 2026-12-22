@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "pet-size",
+  "description": "Fit the main window to the selected sprite pack",
+  "windows": ["main"],
+  "permissions": ["core:window:allow-set-size"]
+}

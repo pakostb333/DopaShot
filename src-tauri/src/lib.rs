@@ -181,6 +181,7 @@ pub fn run() {
             #[cfg(windows)]
             zapret::zapret_stop,
             pet_menu::open_pet_menu,
+            pet_menu::pet_menu_layout,
             pet_menu::finish_pet_menu,
             pocket::pocket_count,
             pocket::pocket_files,
@@ -203,6 +204,7 @@ pub fn run() {
             conversion::inspect_photo_metadata,
             conversion::save_clean_photo,
             cursor_run::carry_pet_cursor,
+            cursor_run::pet_pointer,
             quit_app,
             account_name
         ])
